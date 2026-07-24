@@ -438,6 +438,11 @@ export function SqlView(_props: ViewProps) {
   }, [aiPromptHistory]);
 
   useEffect(() => {
+    // Re-assert on setup: React StrictMode runs this effect's cleanup and
+    // then re-runs the effect on the same component instance, so the cleanup's
+    // `false` would otherwise stick and make every run discard its outcome.
+    isMountedRef.current = true;
+
     return () => {
       isMountedRef.current = false;
       abortControllerRef.current?.abort();

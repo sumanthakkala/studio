@@ -1,7 +1,7 @@
 import "vitest-canvas-mock";
 
 import { EditorView } from "@codemirror/view";
-import { act } from "react";
+import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -386,13 +386,21 @@ async function waitFor(assertion: () => boolean): Promise<void> {
   throw new Error("Timed out waiting for SQL view state");
 }
 
-function renderSqlView() {
+function renderSqlView(args?: { strictMode?: boolean }) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
 
   act(() => {
-    root.render(<SqlView />);
+    root.render(
+      args?.strictMode ? (
+        <StrictMode>
+          <SqlView />
+        </StrictMode>
+      ) : (
+        <SqlView />
+      ),
+    );
   });
 
   return {
@@ -469,6 +477,40 @@ describe("SqlView", () => {
         '[data-testid="sql-result-visualization-row"]',
       ),
     ).toBeNull();
+
+    harness.cleanup();
+  });
+
+  it("completes SQL runs when rendered inside React StrictMode", async () => {
+    const { adapter, rawSpy } = createAdapterMock();
+    const studio = createStudioMock(adapter);
+    useStudioMock.mockReturnValue(studio);
+
+    const harness = renderSqlView({ strictMode: true });
+    const runButton = [...harness.container.querySelectorAll("button")].find(
+      (button) => button.textContent?.includes("Run SQL"),
+    );
+
+    if (!runButton) {
+      throw new Error("SQL view run control not rendered");
+    }
+
+    act(() => {
+      runButton.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    await waitFor(() => {
+      return (
+        harness.container.textContent?.includes("1 row(s) returned in") ?? false
+      );
+    });
+
+    expect(rawSpy).toHaveBeenCalledTimes(1);
+    expect(
+      [...harness.container.querySelectorAll("button")].some((button) =>
+        button.textContent?.includes("Run SQL"),
+      ),
+    ).toBe(true);
 
     harness.cleanup();
   });
